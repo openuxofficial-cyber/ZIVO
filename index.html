@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ZIVO by OPENUX</title>
+<style>
+:root{--bg:#0A0E17;--c:#121A2B;--n:#00FF88;--t:#fff;--m:#94A3B8;--l:#243049;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px;overflow-wrap:anywhere}
+.logo{font-size:22px;font-weight:800;color:var(--n);text-shadow:0 0 8px var(--n)}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+button{font:inherit;font-weight:600;background:none;color:var(--t);border:1px solid var(--l);border-radius:8px;padding:8px 12px;margin:2px 0;cursor:pointer}
+button.p{background:var(--n);color:var(--bg);border-color:var(--n)}
+.card{background:var(--c);border-radius:12px;padding:14px;margin-bottom:10px}
+h2{font-size:18px;margin:4px 0 8px}.m{color:var(--m);font-size:13px}.v{color:var(--n)}
+input,textarea,select{width:100%;font:inherit;background:var(--bg);color:var(--t);border:1px solid var(--l);border-radius:8px;padding:9px;margin:4px 0}
+input[type=checkbox],input[type=radio]{width:auto;margin-right:8px}
+img{width:56px;height:56px;border-radius:50%;object-fit:cover;background:var(--l)}
+progress{width:100%;accent-color:var(--n)}#msg{color:var(--n);position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg)}
+</style></head><body><main>
+<div class="logo">Z ZIVO <span class="m">by OPENUX</span></div>
+<nav id="nav"></nav><div id="msg" role="status"></div><div id="app">Loading…</div>
+</main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Fill in from Supabase > Project Settings > API. Use the anon key only, never service_role.
+const SUPABASE_URL='https://emygltdhvsosepljqxkg.supabase.co',SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVteWdsdGRodnNvc2VwbGpxeGtnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2ODU3MjYsImV4cCI6MjExNDI2MTcyNn0.VkKgcBjKueP03v9mgtLe8LBvMWLnChVmaufLd5FX3uI';
+const DOMAIN='zivo.local'; // usernames become username@DOMAIN
+const CFG={selfie:false,pts:10,min:500}; // keep in step with the SQL functions
+let sb,d,me=null,view='work',cam=null;
+const $=i=>document.getElementById(i),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const U=i=>d.users.find(u=>u.id===i)||{name:'Unknown'},W=i=>d.works.find(w=>w.id===i)||{title:'Unknown'};
+const B=(t,a,p)=>`<button type="button" class="${p?'p':''}" onclick="${a}">${t}</button>`;
+const C=h=>`<div class="card">${h}</div>`;
+const I=(n,p,t='text',x='required')=>`<input name="${n}" type="${t}" placeholder="${p}" aria-label="${p}" ${x}>`;
+const av=u=>u.avatar_path?`<img alt="" src="${e(u.avatar_path)}">`:'';
+const say=t=>{$('msg').textContent=t};
+const aad=s=>/(?<!\d)\d{4}[ -]?\d{4}[ -]?\d{4}(?!\d)/.test(s);
+const form=ev=>{ev.preventDefault();const o=Object.fromEntries(new FormData(ev.target));if(Object.entries(o).some(([k,v])=>!['phone','pw','username'].includes(k)&&aad(v))){say('Remove the 12-digit number. Aadhaar details are not allowed.');return}return o};
+async function load(){const {data:{session}}=await sb.auth.getSession();if(!session){me=null;return}
+const names=['profiles','profile_contacts','works','applications','selfies','claims','messages','blocks','reports','payments'];
+const res=await Promise.all(names.map(n=>sb.from(n).select('*')));const bad=res.find(r=>r.error);if(bad)throw bad.error;
+const [users,contacts,works,apps,selfies,claims,msgs,blocks,reports,payments]=res.map(r=>r.data);
+const byTime=(a,b)=>a.created_at.localeCompare(b.created_at);
+users.forEach(u=>u.phone=contacts.find(c=>c.user_id===u.id)?.phone||'');
+d={payments:payments.sort(byTime).reverse(),users,apps,selfies,claims,blocks,reports,works:works.sort(byTime).reverse(),msgs:msgs.sort(byTime)};
+me=users.find(u=>u.id===session.user.id)||null}
+async function refresh(msg){try{await load();render();if(msg)say(msg)}catch(x){say('Could not load data: '+x.message)}}
+async function run(query,msg){const {error}=await query;if(error)return say(error.message);await refresh(msg)}
+const rpc=(fn,args,msg)=>run(sb.rpc(fn,args),msg);
+async function login(ev){const o=form(ev);if(!o)return;const {error}=await sb.auth.signInWithPassword({email:o.username.trim().toLowerCase()+'@'+DOMAIN,password:o.pw});if(error)return say(error.message);view='work';await refresh('Logged in')}
+async function signup(ev){const o=form(ev);if(!o)return;o.username=o.username.trim().toLowerCase();const {data,error}=await sb.auth.signUp({email:o.username+'@'+DOMAIN,password:o.pw,options:{data:{role:o.role,name:o.name,username:o.username,phone:o.phone,over18:'true'}}});
+if(error)return say('Could not create the account. The username or phone may be taken. ('+error.message+')');if(!data.session)return say('Turn off "Confirm email" in Supabase, then try again.');view='profile';await refresh('Account created')}
+async function logout(){await sb.auth.signOut();me=null;d=null;render()}
+const shrink=(src,w,h,max)=>new Promise(res=>{const c=document.createElement('canvas'),k=Math.min(1,max/Math.max(w,h));c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext('2d').drawImage(src,0,0,c.width,c.height);c.toBlob(res,'image/jpeg',.75)});
+function photo(file){if(!file)return;const i=new Image();i.onerror=()=>say('That file is not a readable photo.');i.onload=async()=>{const blob=await shrink(i,i.width,i.height,240);URL.revokeObjectURL(i.src);const path=me.id+'/avatar.jpg',s=sb.storage.from('avatars');const {error}=await s.upload(path,blob,{upsert:true,contentType:'image/jpeg'});if(error)return say(error.message);await run(sb.from('profiles').update({avatar_path:s.getPublicUrl(path).data.publicUrl+'?t='+Date.now()}).eq('id',me.id),'Photo saved')};i.src=URL.createObjectURL(file)}
+const stopCam=()=>{if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}};
+async function openCam(w){if(!$('ok'+w).checked)return say('Tick the consent box first.');stopCam();const box=$('cam'+w);
+try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});if(!box.isConnected){st.getTracks().forEach(t=>t.stop());return}stopCam();cam=st;box.innerHTML='<video autoplay playsinline muted style="width:100%;transform:scaleX(-1)"></video>'+B('Capture selfie',`snap('${w}')`,1)+B('Cancel','render()');box.firstChild.srcObject=st}catch(x){say('The camera could not open. Allow camera access and try again.')}}
+async function snap(w){const v=$('cam'+w).querySelector('video');if(!v||!v.videoWidth)return say('The camera is still starting.');const blob=await shrink(v,v.videoWidth,v.videoHeight,320);stopCam();const path=me.id+'/'+crypto.randomUUID()+'.jpg';
+const up=await sb.storage.from('selfies').upload(path,blob,{contentType:'image/jpeg'});if(up.error)return say(up.error.message);
+const {error}=await sb.from('selfies').insert({user_id:me.id,work_id:w||null,storage_path:path});if(error)return say(error.message);
+if(w)return rpc('submit_work',{p_work:w},'Work submitted');await refresh('Selfie sent for review')}
+async function viewSelfie(path){const tab=window.open('','_blank');const {data,error}=await sb.storage.from('selfies').createSignedUrl(path,60);if(error){tab?.close();return say(error.message)}if(tab){tab.opener=null;tab.location=data.signedUrl}else say('Allow pop-ups to view the selfie.')}
+const selfieBox=(w,label)=>`<label class="m"><input type="checkbox" id="ok${w}">I agree to ZIVO storing this selfie to verify my identity</label><div id="cam${w}">${B(label,`openCam('${w}')`,1)}</div>`;
+function workCard(w){const mine=me.id===w.company_id;let h=`<b>${e(w.title)}</b><p class="m">${e(U(w.company_id).name)} <span class="v">✓ OPENUX Vetted</span></p><p>${e(w.description)}<br>₹${w.amount}, ${CFG.pts} pts, ${w.status.replace('_',' ')}</p>`;const a={p_work:w.id};
+if(me.role==='student'){if(w.status==='open')h+=d.apps.some(x=>x.work_id===w.id&&x.student_id===me.id)?'Applied':B('Apply',`rpc('apply_work',{p_work:'${w.id}'},'Applied')`,1);else if(w.status==='in_progress')h+=w.submitted?'Submitted':CFG.selfie?selfieBox(w.id,'Open camera to submit'):B('Submit work',`rpc('submit_work',{p_work:'${w.id}'},'Submitted')`,1)}
+if(mine){if(w.status==='open')h+=d.apps.filter(x=>x.work_id===w.id).map(x=>`<p>${e(U(x.student_id).name)}: ${e(U(x.student_id).skills)} ${B('Accept',`rpc('accept_applicant',{p_work:'${w.id}',p_student:'${x.student_id}'},'Accepted')`,1)}</p>`).join('');if(w.student_id)h+=`<p>${e(U(w.student_id).name)} ${e(U(w.student_id).phone)}</p>`;if(w.status==='in_progress'&&w.submitted)h+=B('Verify completed',`rpc('complete_work',{p_work:'${w.id}'},'Verified')`,1);if(w.status==='completed')h+=B('Record off-platform payment',`rpc('record_payment',{p_work:'${w.id}'},'Recorded')`)}
+return C(h)}
+function post(ev){const o=form(ev);if(o)run(sb.from('works').insert({company_id:me.id,title:o.title,description:o.desc,amount:+o.amount}),'Work posted')}
+function edit(ev){const o=form(ev);if(o)run(sb.from('profiles').update(o).eq('id',me.id),'Profile saved')}
+function send(ev,o){const f=form(ev);if(f)run(sb.from('messages').insert({recipient_id:o,body:f.body}),'Sent')}
+const block=o=>run(sb.from('blocks').insert({blocked_id:o}),'User blocked');
+function report(o){const r=$('r'+o).value.trim();if(!r)return say('Write the reason first.');rpc('report_user',{p_user:o,p_reason:r},'Report sent')}
+const peers=()=>d.users.filter(u=>u.id!==me.id&&!d.blocks.some(b=>b.blocked_id===u.id)&&(me.role==='company'&&u.role==='company'?me.verified&&u.verified:d.works.some(w=>w.student_id&&[w.student_id,w.company_id].includes(me.id)&&[w.student_id,w.company_id].includes(u.id))));
+const history=()=>C('<h2>Payment history</h2>'+(d.payments.filter(p=>me.role==='student'?p.user_id===me.id:W(p.work_id).company_id===me.id).map(p=>`<p>${new Date(p.created_at).toLocaleDateString('en-IN')}: ₹${p.amount}, ${e(W(p.work_id).title)}${me.role==='company'?', to '+e(U(p.user_id).name):''}</p>`).join('')||'No payments recorded yet.')+'<p class="m">Recorded by the company. ZIVO does not confirm that money arrived.</p>');
+const review=(fn,key,id,list)=>list.map(s=>B(s,`rpc('${fn}',{${key}:'${id}',p_status:'${s}'},'${s}')`)).join(' ');
+const V={
+work:()=>(me.role==='company'?(me.verified?`<form class="card" onsubmit="post(event)"><h2>Post work</h2>${I('title','Title')}${I('desc','Description')}${I('amount','Pay in ₹','number','min="1" required')}<button class="p">Post work</button></form>`:C('Waiting for admin verification.')):C(`<b>${me.points} / ${CFG.min} pts</b><progress max="${CFG.min}" value="${me.points}"></progress>`))+d.works.filter(w=>me.role==='company'?w.company_id===me.id:w.student_id===me.id||w.status==='open').map(workCard).join(''),
+profile:()=>{const s=me.role==='student';return C(`${av(me)} <b>${e(me.name)}</b> ${me.verified?'<span class="v">✓ Verified</span>':'Not verified'}<label class="m">Profile photo<input type="file" accept="image/*" onchange="photo(this.files[0])"></label><form onsubmit="edit(event)"><textarea name="bio" placeholder="${s?'Bio':'Company details'}">${e(me.bio)}</textarea>${s?`<input name="skills" placeholder="Skills" value="${e(me.skills)}">`:''}<button class="p">Save profile</button></form>`)+(s?C(`<p>Total received (recorded): ₹${me.earned}</p>${me.points>=CFG.min?B('Claim Payout',"rpc('request_claim',{},'Claim requested')",1):''}${d.claims.filter(c=>c.user_id===me.id).map(c=>`<p>Claim of ${c.points} pts: ${c.status}</p>`).join('')}<p class="m">ZIVO holds no funds. Any payout must use a licensed channel.</p>`)+C('<h2>Identity check</h2>'+selfieBox('','Open camera')):C(`Total paid (recorded): ₹${me.paid}`))+history()},
+chat:()=>peers().map(u=>C(`${av(u)} <b>${e(u.name)}</b>${d.msgs.filter(m=>[m.sender_id,m.recipient_id].includes(u.id)&&[m.sender_id,m.recipient_id].includes(me.id)).map(m=>`<p><span class="m">${m.sender_id===me.id?'You':e(u.name)}:</span> ${e(m.body)}</p>`).join('')}<form onsubmit="send(event,'${u.id}')">${I('body','Message')}<button class="p">Send</button></form><input id="r${u.id}" placeholder="Reason for report" aria-label="Reason for report">${B('Report chat',`report('${u.id}')`)} ${B('Block user',`block('${u.id}')`)}`)).join('')||C('No chats yet.'),
+admin:()=>'<h2>Accounts</h2>'+d.users.map(u=>C(`<b>${e(u.name)}</b> (${u.role})<br>${e(u.username)} ${e(u.phone)}`+(u.role==='company'&&!u.verified?'<br>'+B('Verify',`rpc('verify_company',{p_user:'${u.id}'},'Verified')`,1):''))).join('')+'<h2>Selfies</h2>'+d.selfies.filter(x=>x.status==='pending').map(x=>C(`${av(U(x.user_id))} ${e(U(x.user_id).name)} ${x.work_id?e(W(x.work_id).title):''}<br>${B('View selfie',`viewSelfie('${e(x.storage_path)}')`)} `+review('review_selfie','p_selfie',x.id,['approved','rejected']))).join('')+'<h2>Claims</h2>'+d.claims.map(c=>C(`${e(U(c.user_id).name)}: ${c.points} pts, ${c.status}<br>`+review('review_claim','p_claim',c.id,{requested:['approved','rejected'],approved:['paid']}[c.status]||[]))).join('')+'<h2>Reports</h2>'+d.reports.map(r=>C(`${e(U(r.reporter_id).name)} reported ${e(U(r.reported_id).name)}: ${e(r.reason)} (${r.status})${r.snapshot.map(m=>`<p class="m">${e(U(m.sender_id).name)}: ${e(m.body)}</p>`).join('')}`+review('review_report','p_report',r.id,['reviewed','resolved']))).join('')};
+function render(){stopCam();say('');if(!me){$('nav').innerHTML='';$('app').innerHTML=`<p>OPENUX-vetted work for students 18+. No Aadhaar or government ID uploads.</p><form class="card" onsubmit="login(event)"><h2>Log in</h2>${I('username','Username')}${I('pw','Password','password')}<button class="p">Log in</button></form><form class="card" onsubmit="signup(event)"><h2>Create account</h2><label><input type="radio" name="role" value="student" checked>Student (18+)</label><label><input type="radio" name="role" value="company">Company / Employer (needs admin approval)</label>${I('name','Full name or company name')}${I('username','Username','text','pattern="[A-Za-z0-9_]{3,20}" required')}${I('phone','Phone (10 digits)','tel','pattern="[0-9]{10}" required')}${I('pw','Password (8+ characters)','password','minlength="8" required')}<label class="m"><input type="checkbox" required>I am 18 or older and consent to ZIVO storing my details, photos, selfies and messages</label><p class="m">Never pay a fee to get work. Payment happens outside ZIVO.</p><button class="p">Create account</button></form>`;return}
+if(me.role==='admin')view='admin';else if(view==='admin')view='work';
+const tabs=me.role==='admin'?['admin']:['work','chat','profile'];$('nav').innerHTML=tabs.map(t=>B(t[0].toUpperCase()+t.slice(1),`view='${t}';refresh()`,t===view)).join('')+B('Log out','logout()');$('app').innerHTML=V[view]()}
+if(SUPABASE_URL.includes('YOUR-'))$('app').textContent='Add your Supabase URL and anon key in index.html.';
+else if(!window.supabase)$('app').textContent='Could not load the Supabase library. Check your connection.';
+else{sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);refresh()}
+</script></body></html>
